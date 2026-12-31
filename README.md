@@ -1,3 +1,44 @@
+> **Luck9Star Fork 说明（简体中文 + 内置 HTTP 服务）**
+>
+> 本仓库 `Luck9Star/mhtml` 是 [doggy8088/mhtml](https://github.com/doggy8088/mhtml) 的 fork（开发分支 `luck9star`，`main` 仅同步上游），在上游基础上增加了：
+> - **源码内置简体中文界面**：当 `lang` 为 `zh`、`zh-CN`、`zh-SG`、`zh-Hans`（或自动识别为简体中文）时，表格工具栏、提示块标题（`备注`）、阅读时间（`约 N 分钟阅读`）和默认侧边目录（`目录`）直接输出简体中文；`zh-TW`、`zh-HK`、`zh-Hant`、`ja`、`ko`、`en` 保持上游原文。
+> - **内置 `enterprise` 主题**：简洁浅/深色商务主题，表格列宽随内容自适应。
+> - **内置 HTTP 服务（`mhtml serve`）**：与 `Luck9Star/mhtml-server` v0.1.2 接口完全兼容（`POST /v1/render` 支持 JSON / multipart / `text/markdown`，`GET /v1/themes`、`/v1/version`、`/healthz`、`/readyz`，RFC 9457 错误格式，可选 Bearer 令牌、按 IP 限流、内联 CSS 过滤、登记主题目录、子进程严格超时查杀）。
+>
+> **English summary:** `Luck9Star/mhtml` is a fork of `doggy8088/mhtml` adding native Simplified Chinese (`zh-Hans`) UI text, the built-in `enterprise` theme, and an embedded `mhtml serve` HTTP server compatible with `mhtml-server` v0.1.2.
+>
+> ### ⚠️ 程序文件名冲突提醒 / Binary Name Warning
+>
+> 本 fork 产出的可执行文件名仍为 **`mhtml`**（Windows 为 `mhtml.exe`），与上游 `doggy8088/mhtml` 同名：
+> - 如果本机已经通过 `cargo install`、`npm i -g mhtml-cli` 或手动下载安装了上游 `mhtml`，安装本 fork 的 `.deb`/`.rpm`（安装到 `/usr/bin/mhtml`）或压缩包可能会**覆盖上游版本**，或受 `PATH` 顺序影响导致调用到非预期版本。请用 `which mhtml` 和 `mhtml --version`（本 fork 版本带 `-l9s.` 后缀）确认实际运行的是哪一个。
+> - **Warning:** The binary is named `mhtml` and will conflict with or overwrite an existing upstream `mhtml` installation (check `PATH` order and `mhtml --version`).
+>
+> ### `mhtml serve` 快速使用
+>
+> ```bash
+> # 启动 HTTP 服务（默认只监听 127.0.0.1:8080，原始 HTML 永远关闭）
+> mhtml serve --listen 127.0.0.1:8080 --default-lang auto
+>
+> # JSON 渲染
+> curl -sS -X POST http://127.0.0.1:8080/v1/render \
+>   -H 'Content-Type: application/json' \
+>   -d '{"markdown":"# 标题\n\n正文","options":{"theme":"enterprise","lang":"zh-CN"}}' \
+>   -o out.html
+>
+> # 上传文件 / 直接传 Markdown
+> curl -sS -X POST http://127.0.0.1:8080/v1/render -F 'file=@doc.md' -F 'theme=enterprise' -o out.html
+> curl -sS -X POST 'http://127.0.0.1:8080/v1/render?theme=enterprise&lang=zh-CN' \
+>   -H 'Content-Type: text/markdown; charset=utf-8' --data-binary @doc.md -o out.html
+> ```
+>
+> 常用启动参数与环境变量（与 `mhtml-server` 一致）：`--listen` / `MHTML_LISTEN`、`--auth-token` / `MHTML_AUTH_TOKEN`、`--themes-dir` / `MHTML_THEMES_DIR`、`--default-lang` / `MHTML_DEFAULT_LANG`、`--max-concurrent` / `MHTML_MAX_CONCURRENT`、`--render-timeout` / `MHTML_RENDER_TIMEOUT`、`--queue-timeout` / `MHTML_QUEUE_TIMEOUT`、`--max-markdown-bytes` / `MHTML_MAX_MARKDOWN_BYTES`、`--rate-limit` / `MHTML_RATE_LIMIT`、`--rate-limit-burst` / `MHTML_RATE_LIMIT_BURST`（`--cache-dir` / `MHTML_CACHE_DIR` 为兼容旧启动脚本而接受并忽略）。
+>
+> ### 许可证与致谢 / License & Attribution
+>
+> 本项目沿用 **MIT 许可证**（见 [LICENSE](LICENSE)）。上游项目 [doggy8088/mhtml](https://github.com/doggy8088/mhtml) 版权归 **Will 保哥**（MIT），内嵌的 Mermaid 渲染器 **Ondine** 为 MIT 许可（见 [assets/ondine/LICENSE](assets/ondine/LICENSE)）。
+>
+> ---
+
 # mhtml
 
 [English](README.en.md) | **繁體中文**

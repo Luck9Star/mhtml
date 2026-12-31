@@ -1,0 +1,21 @@
+name: mhtml
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${NFPM_VERSION}
+section: utils
+priority: optional
+maintainer: Ethan Yang (Luck9Star)
+description: Markdown to self-contained HTML CLI and HTTP server (Luck9Star fork of doggy8088/mhtml)
+homepage: https://github.com/Luck9Star/mhtml
+license: MIT
+contents:
+  - src: ${NFPM_BIN}
+    dst: /usr/bin/mhtml
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/mhtml/LICENSE
+  - src: assets/ondine/LICENSE
+    dst: /usr/share/doc/mhtml/ONDINE-LICENSE
+  - src: README.md
+    dst: /usr/share/doc/mhtml/README.md
