@@ -9,7 +9,7 @@ description: Markdown to self-contained HTML CLI and HTTP server (Luck9Star fork
 homepage: https://github.com/Luck9Star/mhtml
 license: MIT
 contents:
-  - src: ${NFPM_BIN}
+  - src: stage/mhtml
     dst: /usr/bin/mhtml
     file_info:
       mode: 0755
