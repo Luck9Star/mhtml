@@ -224,6 +224,17 @@ pub fn to_html(markdown: &str, options: &Options) -> Result<Document, InvalidCss
         .and_then(|base| Url::parse(base).ok())
         .filter(|base| matches!(base.scheme(), "file" | "http" | "https" | "ftp" | "ftps"));
     let enhance = options.enhance && options.default_style && !options.content_only;
+    let lang = options
+        .lang
+        .clone()
+        .or_else(|| {
+            (options.enhance || options.content_only)
+                .then(|| enhance::detect_lang(markdown))
+                .flatten()
+                .map(String::from)
+        })
+        .unwrap_or_else(|| "en".into());
+
     let rendered = if options.content_only {
         render::render_content(markdown, options.smart_punctuation, content_base.as_ref())
     } else {
@@ -238,20 +249,10 @@ pub fn to_html(markdown: &str, options: &Options) -> Result<Document, InvalidCss
                 toc_title: options.toc.then(|| options.toc_title.clone()),
                 enhance,
                 theme: options.theme.clone(),
+                lang: Some(lang.clone()),
             },
         )
     };
-
-    let lang = options
-        .lang
-        .clone()
-        .or_else(|| {
-            (options.enhance || options.content_only)
-                .then(|| enhance::detect_lang(markdown))
-                .flatten()
-                .map(String::from)
-        })
-        .unwrap_or_else(|| "en".into());
     let main_class = rendered.profile.classes.join(" ");
     let title = options
         .title

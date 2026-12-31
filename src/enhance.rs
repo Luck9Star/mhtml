@@ -43,17 +43,48 @@ struct Stats {
     latin_chars: usize,
 }
 
+/// Returns true when a BCP-47 language tag selects Simplified Chinese UI
+/// (`zh`, `zh-CN`, `zh-SG`, `zh-Hans`, `zh-Hans-*`; case-insensitive).
+/// An explicit script takes precedence over region, so `zh-Hant-CN` stays Traditional.
+pub fn is_simplified_chinese(lang: &str) -> bool {
+    let mut parts = lang.split('-');
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    if !first.eq_ignore_ascii_case("zh") {
+        return false;
+    }
+    match parts.next() {
+        None => true,
+        Some(second) => {
+            second.eq_ignore_ascii_case("hans")
+                || second.eq_ignore_ascii_case("cn")
+                || second.eq_ignore_ascii_case("sg")
+        }
+    }
+}
+
 /// Runs every pass and describes the document.
 pub fn enhance<'a>(events: Vec<Event<'a>>) -> (Vec<Event<'a>>, Profile) {
+    enhance_with_lang(events, None)
+}
+
+/// Runs every pass and describes the document, using `lang` to choose
+/// Simplified vs Traditional Chinese phrasing where applicable.
+pub fn enhance_with_lang<'a>(
+    events: Vec<Event<'a>>,
+    lang: Option<&str>,
+) -> (Vec<Event<'a>>, Profile) {
     let mut stats = Stats::default();
     count(&events, &mut stats);
 
     let cjk = is_cjk_text(stats.cjk_chars, stats.latin_chars);
+    let simplified = lang.is_some_and(is_simplified_chinese);
     let events = decorate_headings(events);
     let (events, lists) = classify_lists(events);
     let (events, tables) = classify_tables(events, &mut stats);
     let events = mark_dividers(events);
-    let events = add_reading_time(events, &stats, cjk);
+    let events = add_reading_time(events, &stats, cjk, simplified);
 
     let headings = stats.h2 + stats.h3;
     let mut classes = Vec::new();
@@ -1031,13 +1062,23 @@ fn mark_dividers(events: Vec<Event<'_>>) -> Vec<Event<'_>> {
 }
 
 /// A short "≈ N min read" line right after the page title of longer documents.
-fn add_reading_time<'a>(events: Vec<Event<'a>>, stats: &Stats, cjk: bool) -> Vec<Event<'a>> {
+fn add_reading_time<'a>(
+    events: Vec<Event<'a>>,
+    stats: &Stats,
+    cjk: bool,
+    simplified: bool,
+) -> Vec<Event<'a>> {
     if stats.text_chars < 1500 {
         return events;
     }
     let latin_words = stats.latin_chars / 5;
     let minutes = (stats.cjk_chars / 400 + latin_words / 220).max(1);
-    let line = if cjk {
+    let line = if cjk && simplified {
+        format!(
+            "<p class=\"doc-meta\"><span>约 {minutes} 分钟阅读</span><span>{} 字</span></p>\n",
+            group_thousands(stats.cjk_chars + latin_words)
+        )
+    } else if cjk {
         format!(
             "<p class=\"doc-meta\"><span>約 {minutes} 分鐘閱讀</span><span>{} 字</span></p>\n",
             group_thousands(stats.cjk_chars + latin_words)

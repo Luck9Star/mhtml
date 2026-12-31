@@ -6,8 +6,18 @@
 function enhance(document, window, navigator, signal) {
   'use strict';
   var lang = document.documentElement.lang || 'en';
+  var langParts = lang.toLowerCase().split('-');
+  var zhHans = langParts[0] === 'zh' && (langParts.length === 1 || /^(hans|cn|sg)$/.test(langParts[1]));
   var cjk = /^(zh|ja|ko)/i.test(lang);
-  var T = cjk
+  var T = zhHans
+    ? { filter: '筛选表格内容…', rows: function (n, t) { return n === t ? '共 ' + t + ' 行' : '显示 ' + n + ' / ' + t + ' 行'; },
+        scroll: '← 可左右滚动 →', sort: '排序', resize: '拖动调整列宽（双击还原）',
+        reset: '还原顺序与列宽', resetDone: '已还原原始顺序与列宽', unsorted: '已还原原始顺序',
+        sorted: function (name, up) { return '已按 ' + name + (up ? ' 升序' : ' 降序') + '排序'; },
+        moveCol: '拖动以移动列（Alt+←/→）',
+        colMoved: function (name, n) { return '已将 ' + name + ' 列移至第 ' + n + ' 列'; },
+        copy: '复制', copied: '已复制 ✓', table: '表格', exportCsv: '导出 CSV' }
+    : cjk
     ? { filter: '篩選表格內容…', rows: function (n, t) { return n === t ? '共 ' + t + ' 列' : '顯示 ' + n + ' / ' + t + ' 列'; },
         scroll: '← 可左右捲動 →', sort: '排序', resize: '拖曳調整欄寬（雙擊還原）',
         reset: '還原順序與欄寬', resetDone: '已還原原始順序與欄寬', unsorted: '已還原原始順序',

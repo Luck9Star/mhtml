@@ -29,6 +29,8 @@ pub struct RenderOptions {
     pub enhance: bool,
     /// Supplies the templates for headings, lists, tables, code and so on.
     pub theme: Theme,
+    /// Effective BCP-47 language tag (used to select Simplified vs Traditional Chinese UI text).
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -164,7 +166,7 @@ fn render_with_mode(
         (events, false)
     };
     let (events, profile) = if opts.enhance {
-        enhance::enhance(events)
+        enhance::enhance_with_lang(events, opts.lang.as_deref())
     } else {
         (events, Profile::default())
     };
@@ -209,7 +211,15 @@ fn render_with_mode(
     let outline = profile.outline.then(|| {
         let title = opts.toc_title.clone().unwrap_or_else(|| {
             if profile.classes.contains(&"is-cjk") {
-                "目錄".into()
+                if opts
+                    .lang
+                    .as_deref()
+                    .is_some_and(enhance::is_simplified_chinese)
+                {
+                    "目录".into()
+                } else {
+                    "目錄".into()
+                }
             } else {
                 "Contents".into()
             }
