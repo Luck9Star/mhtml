@@ -1,0 +1,145 @@
+name: Release (Fork)
+
+on:
+  push:
+    tags: ["v*-l9s.*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release-fork.yml"
+      - "packaging/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-version:
+    name: Check Cargo.toml matches tag
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare tag and Cargo.toml
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          cargo_version=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
+          echo "tag=$tag cargo=$cargo_version"
+          [ "$tag" = "$cargo_version" ] || {
+            echo "::error::Version mismatch: tag=$tag Cargo.toml=$cargo_version"
+            exit 1
+          }
+
+  build:
+    name: Build ${{ matrix.os_label }}_${{ matrix.arch_label }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, target: aarch64-apple-darwin, os_label: darwin, arch_label: arm64, ext: tar.gz }
+          - { runner: macos-latest, target: x86_64-apple-darwin, os_label: darwin, arch_label: amd64, ext: tar.gz }
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl, os_label: linux, arch_label: amd64, ext: tar.gz, musl: true, nfpm_arch: amd64 }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, os_label: linux, arch_label: arm64, ext: tar.gz, musl: true, nfpm_arch: arm64 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, os_label: windows, arch_label: amd64, ext: zip }
+          - { runner: windows-11-arm, target: aarch64-pc-windows-msvc, os_label: windows, arch_label: arm64, ext: zip }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-fork-${{ matrix.target }}
+      - name: Build (release-server profile)
+        run: cargo build --profile release-server --locked --target ${{ matrix.target }}
+      - name: Package archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            ver="${ver}-snapshot-${GITHUB_SHA::7}"
+          fi
+          mkdir -p dist stage
+          bin="target/${{ matrix.target }}/release-server/mhtml"
+          if [ -f "${bin}.exe" ]; then
+            cp "${bin}.exe" stage/mhtml.exe
+          else
+            cp "$bin" stage/mhtml
+            chmod +x stage/mhtml
+          fi
+          cp LICENSE README.md stage/
+          cp assets/ondine/LICENSE stage/ONDINE-LICENSE
+          base="mhtml_${ver}_${{ matrix.os_label }}_${{ matrix.arch_label }}"
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            (cd stage && 7z a "../dist/${base}.zip" .)
+          else
+            tar -C stage -czf "dist/${base}.tar.gz" .
+          fi
+          echo "PKG_VER=$ver" >> "$GITHUB_ENV"
+      - name: Install nfpm (Linux deb/rpm)
+        if: matrix.nfpm_arch != ''
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Build deb and rpm
+        if: matrix.nfpm_arch != ''
+        shell: bash
+        env:
+          NFPM_ARCH: ${{ matrix.nfpm_arch }}
+          NFPM_BIN: target/${{ matrix.target }}/release-server/mhtml
+        run: |
+          set -euo pipefail
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.2
+          NFPM="$(go env GOPATH)/bin/nfpm"
+          export NFPM_VERSION="${PKG_VER}"
+          envsubst < packaging/nfpm.yaml > /tmp/nfpm.yaml
+          "$NFPM" pkg -f /tmp/nfpm.yaml -p deb -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.deb"
+          "$NFPM" pkg -f /tmp/nfpm.yaml -p rpm -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.rpm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os_label }}-${{ matrix.arch_label }}
+          path: dist/*
+
+  package:
+    name: Checksums & bundle artifacts
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums.txt
+        run: |
+          cd dist
+          sha256sum * > checksums.txt
+          cat checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-fork-artifacts
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-l9s.')
+    needs: [check-version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-fork-artifacts
+          path: dist
+      - name: Create Release (unsigned)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
