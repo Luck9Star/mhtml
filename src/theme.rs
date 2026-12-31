@@ -199,6 +199,11 @@ const BUILT_IN: &[BuiltIn] = &[
             include_str!("../assets/themes/night-market/style.css"),
         )],
     },
+    BuiltIn {
+        name: "enterprise",
+        palette: Palette::Light,
+        files: &[(STYLE, include_str!("../assets/themes/enterprise/style.css"))],
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

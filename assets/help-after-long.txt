@@ -69,6 +69,7 @@ THEMES
     airmail        airmail envelope; shows author and date from the front matter
     majolica       glazed tiles of old Taiwanese houses
     night-market   Taiwanese night market: lanterns, neon title, food stalls (dark)
+    enterprise     clean light/dark business theme with content-aware table column widths
   A custom theme is neither light nor dark: colors it does not set (code highlighting
   included) are the light ones, and it follows the OS only through its own
   `@media (prefers-color-scheme: dark)` rules.

@@ -31,9 +31,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test --all-targets
-      - name: Library without the CLI feature
-        # Keeps the library free of clap, the config file and the browser opener.
+      - name: Library without the CLI or server features
+        # Keeps the library free of clap, the config file, browser opener and HTTP server.
         run: cargo check --no-default-features
+      - name: CLI without the server feature
+        run: cargo check --no-default-features --features cli
       - name: Docs
         run: cargo doc --no-deps
         env:

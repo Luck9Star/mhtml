@@ -60,6 +60,8 @@ pub mod config;
 pub mod config_cmd;
 #[cfg(feature = "cli")]
 pub mod preview;
+#[cfg(feature = "server")]
+pub mod server;
 
 pub use document::{Document, Options, to_html};
 pub use page::Page;

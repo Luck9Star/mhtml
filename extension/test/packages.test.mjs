@@ -5,7 +5,7 @@ import { createConverter } from '../../site/src/assets/js/converter.js';
 import { ROOT, THEMES, WASM } from '../../site/paths.mjs';
 import { defaults, renderRequest } from '../src/settings.js';
 
-const version = readFileSync(ROOT + '/Cargo.toml', 'utf8').match(/^version = "(.+)"/m)[1];
+const version = readFileSync(ROOT + '/Cargo.toml', 'utf8').match(/^version = "(.+)"/m)[1].split('-')[0];
 const wasm = readFileSync(WASM);
 
 for (const browser of ['chrome', 'edge', 'firefox', 'safari']) {

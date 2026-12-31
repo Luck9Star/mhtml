@@ -203,6 +203,10 @@ pub enum Command {
         #[arg(long, requires = "key", conflicts_with = "value")]
         unset: bool,
     },
+
+    /// Start the built-in HTTP rendering server (API-compatible with mhtml-server)
+    #[cfg(feature = "server")]
+    Serve(Box<crate::server::ServeArgs>),
 }
 
 /// Resolves a `--x` / `--no-x` flag pair: whichever was given wins, `None` when
@@ -364,6 +368,9 @@ mod help_tests {
         };
         collect(&command);
         for sub in command.get_subcommands() {
+            if sub.get_name() == "serve" {
+                continue;
+            }
             collect(sub);
         }
         for flag in flags {

@@ -1,6 +1,6 @@
 [package]
 name = "mhtml"
-version = "0.8.0"
+version = "0.8.0-l9s.1"
 edition = "2024"
 rust-version = "1.88"
 description = "Convert Markdown to a beautiful, self-contained HTML page — preview in your browser, switch light/dark themes, and bring your own CSS."
@@ -26,7 +26,21 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [features]
-default = ["cli"]
+default = ["cli", "server"]
+server = [
+    "cli",
+    "dep:axum",
+    "dep:futures-util",
+    "dep:getrandom",
+    "dep:hex",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:subtle",
+    "dep:tempfile",
+    "dep:tokio",
+    "dep:tower",
+    "dep:tower-http",
+]
 cli = [
     "dep:clap",
     "dep:dirs",
@@ -52,6 +66,20 @@ toml_edit = { version = "0.25", optional = true }
 
 # two-face's default regex engine is C code (Oniguruma), which does not compile
 # for WebAssembly, so the build behind the website uses the pure Rust one.
+
+# Optional HTTP server dependencies (enabled by the `server` feature).
+axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "tokio", "json", "query", "multipart"] }
+futures-util = { version = "0.3", optional = true, default-features = false }
+getrandom = { version = "0.3", optional = true }
+hex = { version = "0.4", optional = true }
+serde_json = { version = "1.0", optional = true }
+sha2 = { version = "0.10", optional = true }
+subtle = { version = "2.6", optional = true }
+tempfile = { version = "3.15", optional = true }
+tokio = { version = "1", optional = true, features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync", "process", "io-util"] }
+tower = { version = "0.5", optional = true }
+tower-http = { version = "0.6", optional = true, features = ["catch-panic"] }
+
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 two-face = "0.5.2"
 
@@ -67,3 +95,7 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[profile.release-server]
+inherits = "release"
+panic = "unwind"

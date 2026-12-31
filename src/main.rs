@@ -23,6 +23,11 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    #[cfg(feature = "server")]
+    if let Some(Command::Serve(args)) = cli.command {
+        return mhtml::server::run(*args);
+    }
+
     if cli.print_config_path {
         match config::default_path() {
             Some(path) => println!("{}", path.display()),
