@@ -7,7 +7,7 @@ import { ROOT, SITE, THEMES, WASM } from '../site/paths.mjs';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const read = (file) => readFileSync(file, 'utf8');
-const version = read(ROOT + '/Cargo.toml').match(/^version = "(.+)"/m)[1];
+const version = read(ROOT + '/Cargo.toml').match(/^version = "(.+)"/m)[1].split('-')[0];
 const manifest = JSON.parse(read(dir + 'manifest.json'));
 manifest.version = version;
 // Only the repository's built-in artwork can become inline SVG on Raw pages.
