@@ -1,0 +1,121 @@
+name: Release (Fork macOS backfill)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing fork release tag
+        required: true
+        default: v0.8.0-l9s.1
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-fork-macos-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  check:
+    name: Check existing release
+    if: github.repository == 'Luck9Star/mhtml' && github.ref == 'refs/heads/luck9star'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Resolve tag and verify release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-l9s\.[0-9A-Za-z.]+$ ]]
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" = false
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build darwin_${{ matrix.arch }}
+    needs: check
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, arch: arm64 }
+          - { target: x86_64-apple-darwin, arch: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-fork-${{ matrix.target }}
+      - name: Build and package
+        shell: bash
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+          VER: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          cargo_version=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')
+          test "$cargo_version" = "$VER"
+          cargo build --profile release-server --locked --target ${{ matrix.target }}
+          mkdir -p dist stage
+          cp "target/${{ matrix.target }}/release-server/mhtml" stage/mhtml
+          chmod +x stage/mhtml
+          cp LICENSE README.md stage/
+          cp assets/ondine/LICENSE stage/ONDINE-LICENSE
+          tar -C stage -czf "dist/mhtml_${VER}_darwin_${{ matrix.arch }}.tar.gz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backfill-darwin-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Attach macOS packages and update checksums
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: backfill-darwin-*
+          path: macos
+          merge-multiple: true
+      - name: Upload macOS packages and regenerate checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          VER: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$COMMIT"
+          test "$(find macos -maxdepth 1 -type f | wc -l)" -eq 2
+          test -s "macos/mhtml_${VER}_darwin_arm64.tar.gz"
+          test -s "macos/mhtml_${VER}_darwin_amd64.tar.gz"
+          mkdir -p all
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir all
+          (cd all && sha256sum -c checksums.txt)
+          cp macos/* all/
+          rm all/checksums.txt
+          (cd all && sha256sum *) > macos/checksums.txt
+          cat macos/checksums.txt
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"             "macos/mhtml_${VER}_darwin_arm64.tar.gz"             "macos/mhtml_${VER}_darwin_amd64.tar.gz" --clobber
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY"             macos/checksums.txt --clobber
