@@ -99,8 +99,9 @@ jobs:
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.2
           NFPM="$(go env GOPATH)/bin/nfpm"
           export NFPM_VERSION="${PKG_VER}"
-          "$NFPM" pkg -f packaging/nfpm.yaml -p deb -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.deb"
-          "$NFPM" pkg -f packaging/nfpm.yaml -p rpm -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.rpm"
+          envsubst < packaging/nfpm.yaml > /tmp/nfpm.yaml
+          "$NFPM" pkg -f /tmp/nfpm.yaml -p deb -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.deb"
+          "$NFPM" pkg -f /tmp/nfpm.yaml -p rpm -t "dist/mhtml_${PKG_VER}_linux_${NFPM_ARCH}.rpm"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.os_label }}-${{ matrix.arch_label }}
