@@ -226,3 +226,107 @@ async fn css_filter_and_validation_errors() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
+
+const MP_BOUNDARY: &str = "----MhtmlTestBoundary";
+
+/// Builds a multipart/form-data body whose `file` part holds exactly `size` bytes.
+fn multipart_file_body(size: usize) -> Vec<u8> {
+    let mut body = format!(
+        "--{MP_BOUNDARY}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"doc.md\"\r\nContent-Type: text/markdown\r\n\r\n"
+    )
+    .into_bytes();
+    // Short plain lines keep rendering cheap for multi-MiB inputs.
+    let line = b"aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa\n\n";
+    let mut remaining = size;
+    while remaining > 0 {
+        let take = line.len().min(remaining);
+        body.extend_from_slice(&line[..take]);
+        remaining -= take;
+    }
+    body.extend_from_slice(format!("\r\n--{MP_BOUNDARY}--\r\n").as_bytes());
+    body
+}
+
+async fn post_multipart(app: &axum::Router, body: Vec<u8>) -> (StatusCode, String, String) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/render")
+                .header(
+                    header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={MP_BOUNDARY}"),
+                )
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let ct = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    (status, ct, body_string(resp).await)
+}
+
+fn assert_problem_413(status: StatusCode, ct: &str, body: &str, detail: &str) {
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+    assert!(ct.starts_with("application/problem+json"), "{ct}");
+    let v: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(v["status"], 413);
+    assert_eq!(v["title"], "Payload Too Large");
+    assert_eq!(v["detail"], detail);
+}
+
+// The multipart markdown limit applies to the `file` part itself, as in
+// mhtml-server v0.1.2: a file of exactly max_markdown_bytes is accepted even
+// though the whole request (boundaries and headers) is larger.
+#[tokio::test]
+async fn multipart_file_at_default_limit_is_accepted() {
+    let app = build_router(test_config("", 0.0, Duration::from_secs(60))).unwrap();
+    let (status, _, body) =
+        post_multipart(&app, multipart_file_body(DEFAULT_MAX_MARKDOWN_BYTES)).await;
+    assert_eq!(status, StatusCode::OK, "{}", &body[..body.len().min(300)]);
+}
+
+#[tokio::test]
+async fn multipart_file_one_byte_over_default_limit_is_413() {
+    let app = build_router(test_config("", 0.0, Duration::from_secs(60))).unwrap();
+    let (status, ct, body) =
+        post_multipart(&app, multipart_file_body(DEFAULT_MAX_MARKDOWN_BYTES + 1)).await;
+    assert_problem_413(
+        status,
+        &ct,
+        &body,
+        &format!("markdown file exceeds {DEFAULT_MAX_MARKDOWN_BYTES} bytes"),
+    );
+}
+
+#[tokio::test]
+async fn multipart_respects_raised_limit() {
+    let mut cfg = test_config("", 0.0, Duration::from_secs(60));
+    cfg.max_markdown_bytes = 4 * 1024 * 1024;
+    let app = build_router(cfg).unwrap();
+
+    let (status, _, body) = post_multipart(&app, multipart_file_body(3 * 1024 * 1024)).await;
+    assert_eq!(status, StatusCode::OK, "{}", &body[..body.len().min(300)]);
+
+    let (status, _, body) = post_multipart(&app, multipart_file_body(4 * 1024 * 1024)).await;
+    assert_eq!(status, StatusCode::OK, "{}", &body[..body.len().min(300)]);
+
+    let (status, ct, body) = post_multipart(&app, multipart_file_body(4 * 1024 * 1024 + 1)).await;
+    assert_problem_413(status, &ct, &body, "markdown file exceeds 4194304 bytes");
+}
+
+#[tokio::test]
+async fn multipart_whole_body_over_total_limit_is_413() {
+    let app = build_router(test_config("", 0.0, Duration::from_secs(60))).unwrap();
+    // Total body cap = max_markdown_bytes + 256 KiB CSS + 512 KiB overhead.
+    let too_big = DEFAULT_MAX_MARKDOWN_BYTES + 256 * 1024 + 512 * 1024 + 1;
+    let (status, ct, body) = post_multipart(&app, multipart_file_body(too_big)).await;
+    assert_problem_413(status, &ct, &body, "request body exceeds maximum size");
+}
