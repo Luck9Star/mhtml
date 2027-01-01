@@ -349,6 +349,10 @@ pub fn build_router(cfg: ServerConfig) -> Result<Router> {
 
     let render_route = Router::new()
         .route("/v1/render", any(handlers::handle_render))
+        // The handler reads the body itself with the configured limit
+        // (max_markdown_bytes + CSS + overhead). Axum's Multipart extractor would
+        // otherwise re-apply its default 2 MiB limit to the rebuilt request.
+        .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             rate_limit_middleware,
